@@ -34,20 +34,33 @@ function QueuePage() {
     const wsUrl = apiUrl.replace(/^http/, "ws");
     const token = localStorage.getItem("access_token");
     const protocols = token ? ["queueless", `bearer.${token}`] : ["queueless"];
-    const ws = new WebSocket(`${wsUrl}/queue/${serviceId}/ws`, protocols);
+    let socket;
+    let retryTimer;
+    let retryDelay = 1000;
+    let stopped = false;
 
-    ws.onmessage = () => {
-      void loadQueue();
-    };
+    function connect() {
+      socket = new WebSocket(`${wsUrl}/queue/${serviceId}/ws`, protocols);
+      socket.onopen = () => {
+        retryDelay = 1000;
+      };
+      socket.onmessage = () => void loadQueue();
+      socket.onclose = () => {
+        if (!stopped) {
+          retryTimer = window.setTimeout(connect, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 30000);
+        }
+      };
+      socket.onerror = () => socket.close();
+    }
+    connect();
 
     const refreshTimer = window.setInterval(() => void loadQueue(), 12000);
 
-    ws.onerror = () => {
-      console.log("WebSocket connection error");
-    };
-
     return () => {
-      ws.close();
+      stopped = true;
+      window.clearTimeout(retryTimer);
+      socket?.close();
       window.clearInterval(refreshTimer);
     };
   }, [serviceId, loadQueue]);

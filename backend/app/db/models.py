@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from enum import Enum
-from sqlalchemy import Boolean, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Index, Numeric, UniqueConstraint
 from sqlalchemy import DateTime, Enum as SQLEnum, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -49,7 +50,8 @@ class Service(Base):
         nullable=False,
     )
 
-    price: Mapped[float] = mapped_column(
+    price: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2),
         nullable=False,
     )
 
@@ -72,6 +74,9 @@ class AppointmentStatus(str, Enum):
 
 class Appointment(Base):
     __tablename__ = "appointments"
+    __table_args__ = (
+        Index("ix_appointments_service_status_start", "service_id", "status", "start_time"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
@@ -117,6 +122,11 @@ class User(Base):
         nullable=False,
         index=True,
     )
+    organization_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     password_hash: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
@@ -140,7 +150,10 @@ class QueueStatus(str, Enum):
 
 class QueueEntry(Base):
     __tablename__ = "queue_entries"
-    __table_args__ = (UniqueConstraint("service_id", "token_number", name="uq_queue_service_token"),)
+    __table_args__ = (
+        UniqueConstraint("service_id", "token_number", name="uq_queue_service_token"),
+        Index("ix_queue_service_status_token", "service_id", "status", "token_number"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

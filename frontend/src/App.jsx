@@ -16,6 +16,7 @@ import CustomerDashboard from "./pages/CustomerDashboard";
 import QueuePage from "./pages/QueuePage";
 import StaffDashboard from "./pages/StaffDashboard";
 import Appointments from "./pages/Appointments";
+import AdminDashboard from "./pages/AdminDashboard";
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
@@ -72,7 +73,13 @@ function Layout({ children }) {
         </Link>
 
         <div className="nav-links">
-          {isStaff ? (
+          {user?.role === "admin" ? (
+            <>
+              <Link to="/admin">Admin Console</Link>
+              <Link to="/staff">Staff Dashboard</Link>
+              <Link to="/appointments">Appointments</Link>
+            </>
+          ) : isStaff ? (
             <>
               <Link to="/staff">Staff Dashboard</Link>
               <Link to="/appointments">Appointments</Link>
@@ -145,7 +152,13 @@ function Layout({ children }) {
         </div>
 
         <div className="mobile-menu-links">
-          {isStaff ? (
+          {user?.role === "admin" ? (
+            <>
+              <Link to="/admin" onClick={closeMenu}>Admin Console</Link>
+              <Link to="/staff" onClick={closeMenu}>Staff Dashboard</Link>
+              <Link to="/appointments" onClick={closeMenu}>Appointments</Link>
+            </>
+          ) : isStaff ? (
             <>
               <Link to="/staff" onClick={closeMenu}>
                 Staff Dashboard
@@ -233,8 +246,8 @@ function Home() {
           </div>
 
           <div>
-            <strong>24/7</strong>
-            <span>Online booking</span>
+            <strong>Online</strong>
+            <span>Appointment booking</span>
           </div>
 
           <div>
@@ -246,21 +259,21 @@ function Home() {
 
       <div className="queue-card">
         <div className="queue-card-header">
-          <span>LIVE QUEUE</span>
-          <span className="live-dot">● LIVE</span>
+          <span>QUEUE PREVIEW</span>
+          <span className="live-dot">EXAMPLE</span>
         </div>
 
         <p className="queue-label">Dental Cleaning</p>
 
         <div className="token-display">
           <span>NOW SERVING</span>
-          <strong>A12</strong>
+          <strong>12</strong>
         </div>
 
         <div className="queue-info">
           <div>
             <span>Your token</span>
-            <strong>A16</strong>
+            <strong>16</strong>
           </div>
 
           <div>
@@ -274,7 +287,7 @@ function Home() {
         </div>
 
         <p className="estimated">
-          Estimated wait <strong>~20 min</strong>
+          Example wait <strong>~20 min</strong>
         </p>
       </div>
     </section>
@@ -469,7 +482,11 @@ function AuthPage({
 function DashboardRouter() {
   const { user } = useAuth();
 
-  if (user?.role === "staff" || user?.role === "admin") {
+  if (user?.role === "admin") {
+    return <Navigate to="/admin" replace />;
+  }
+
+  if (user?.role === "staff") {
     return <Navigate to="/staff" replace />;
   }
 
@@ -532,6 +549,15 @@ function App() {
             element={
               <ProtectedRoute roles={["staff", "admin"]}>
                 <StaffDashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute roles={["admin"]}>
+                <AdminDashboard />
               </ProtectedRoute>
             }
           />

@@ -38,4 +38,5 @@ class UserResponse(BaseModel):
     name: str
     email: EmailStr
     role: UserRole
+    organization_id: int | None
     created_at: datetime

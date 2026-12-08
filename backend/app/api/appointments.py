@@ -3,7 +3,11 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import (
+    get_current_user,
+    require_organization_access,
+    require_roles,
+)
 from app.db.database import get_db
 from app.db.models import (
     Appointment,
@@ -33,7 +37,9 @@ router = APIRouter(
 def create_appointment(
     appointment: AppointmentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(
+        require_roles(UserRole.CUSTOMER)
+    ),
 ):
     service = db.query(Service).filter(Service.id == appointment.service_id).with_for_update().first()
 
@@ -103,13 +109,14 @@ def get_all_appointments_for_staff(
         require_roles(UserRole.STAFF, UserRole.ADMIN)
     ),
 ):
-    appointments = (
+    query = (
         db.query(Appointment, User, Service)
         .join(User, Appointment.user_id == User.id)
         .join(Service, Appointment.service_id == Service.id)
-        .order_by(Appointment.start_time.asc())
-        .all()
     )
+    if current_user.role == UserRole.STAFF:
+        query = query.filter(Service.organization_id == current_user.organization_id)
+    appointments = query.order_by(Appointment.start_time.asc()).all()
 
     return [
         StaffAppointmentResponse(
@@ -138,7 +145,12 @@ def complete_appointment(
         require_roles(UserRole.STAFF, UserRole.ADMIN)
     ),
 ):
-    appointment = db.get(Appointment, appointment_id)
+    appointment = (
+        db.query(Appointment)
+        .filter(Appointment.id == appointment_id)
+        .with_for_update()
+        .first()
+    )
 
     if appointment is None:
         raise HTTPException(
@@ -151,6 +163,9 @@ def complete_appointment(
             status_code=400,
             detail="Only booked appointments can be completed",
         )
+
+    service = db.get(Service, appointment.service_id)
+    require_organization_access(current_user, service.organization_id)
 
     appointment.status = AppointmentStatus.COMPLETED
 
@@ -169,7 +184,12 @@ def cancel_appointment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    appointment = db.get(Appointment, appointment_id)
+    appointment = (
+        db.query(Appointment)
+        .filter(Appointment.id == appointment_id)
+        .with_for_update()
+        .first()
+    )
 
     if not appointment:
         raise HTTPException(
@@ -185,6 +205,10 @@ def cancel_appointment(
             status_code=403,
             detail="You cannot modify this appointment",
         )
+
+    if current_user.role in (UserRole.STAFF, UserRole.ADMIN):
+        service = db.get(Service, appointment.service_id)
+        require_organization_access(current_user, service.organization_id)
 
     if appointment.status != AppointmentStatus.BOOKED:
         raise HTTPException(

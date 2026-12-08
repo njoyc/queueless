@@ -9,7 +9,11 @@ from app.core.config import settings
 from app.core.security import ALGORITHM
 
 from app.core.websocket_manager import manager
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import (
+    get_current_user,
+    require_organization_access,
+    require_roles,
+)
 from app.db.database import get_db, SessionLocal
 from app.db.models import (
     QueueEntry,
@@ -75,7 +79,9 @@ async def broadcast_queue_state(
 async def join_queue(
     request: QueueJoinRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(
+        require_roles(UserRole.CUSTOMER)
+    ),
 ):
     service = db.query(Service).filter(Service.id == request.service_id).with_for_update().first()
 
@@ -131,14 +137,19 @@ def get_queue_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    waiting_entries = (
+    service = db.get(Service, service_id)
+    if not service:
+        raise HTTPException(status_code=404, detail="Service not found")
+    if current_user.role == UserRole.STAFF:
+        require_organization_access(current_user, service.organization_id)
+
+    waiting_count = (
         db.query(QueueEntry)
         .filter(
             QueueEntry.service_id == service_id,
             QueueEntry.status == QueueStatus.WAITING,
         )
-        .order_by(QueueEntry.token_number.asc())
-        .all()
+        .count()
     )
 
     serving_entry = (
@@ -162,19 +173,19 @@ def get_queue_status(
         .first()
     )
 
-    waiting_count = len(waiting_entries)
-
     my_position = None
 
     if my_entry and my_entry.status == QueueStatus.WAITING:
-        my_position = (
-            sum(
-                1
-                for entry in waiting_entries
-                if entry.token_number < my_entry.token_number
+        people_ahead = (
+            db.query(QueueEntry)
+            .filter(
+                QueueEntry.service_id == service_id,
+                QueueEntry.status == QueueStatus.WAITING,
+                QueueEntry.token_number < my_entry.token_number,
             )
-            + 1
+            .count()
         )
+        my_position = people_ahead + 1
 
     return QueueStatusResponse(
         service_id=service_id,
@@ -212,6 +223,7 @@ async def call_next(
     service = db.query(Service).filter(Service.id == service_id).with_for_update().first()
     if not service:
         raise HTTPException(status_code=404, detail="Service not found")
+    require_organization_access(current_user, service.organization_id)
 
     current_serving = (
         db.query(QueueEntry)
@@ -267,13 +279,23 @@ async def complete_entry(
         require_roles(UserRole.STAFF, UserRole.ADMIN)
     ),
 ):
-    entry = db.get(QueueEntry, entry_id)
+    entry = (
+        db.query(QueueEntry)
+        .filter(QueueEntry.id == entry_id)
+        .with_for_update()
+        .first()
+    )
 
     if not entry:
         raise HTTPException(
             status_code=404,
             detail="Queue entry not found",
         )
+
+    service = db.get(Service, entry.service_id)
+    if not service:
+        raise HTTPException(status_code=404, detail="Service not found")
+    require_organization_access(current_user, service.organization_id)
 
     if entry.status != QueueStatus.SERVING:
         raise HTTPException(
@@ -309,13 +331,15 @@ async def queue_websocket(
         db_user = SessionLocal()
         try:
             user = db_user.get(User, user_id)
-            allowed = user is not None and (
-                user.role in (UserRole.STAFF, UserRole.ADMIN)
-                or db_user.query(QueueEntry).filter(
+            service = db_user.get(Service, service_id)
+            allowed = user is not None and service is not None and (
+                user.role == UserRole.ADMIN
+                or (user.role == UserRole.STAFF and user.organization_id == service.organization_id)
+                or (user.role == UserRole.CUSTOMER and db_user.query(QueueEntry).filter(
                     QueueEntry.service_id == service_id,
                     QueueEntry.user_id == user_id,
                     QueueEntry.status.in_([QueueStatus.WAITING, QueueStatus.SERVING]),
-                ).first() is not None
+                ).first() is not None)
             )
             if not allowed:
                 await websocket.close(code=1008)

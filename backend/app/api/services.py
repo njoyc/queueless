@@ -1,7 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import (
+    get_current_user,
+    require_organization_access,
+    require_roles,
+)
 from app.db.database import get_db
 from app.db.models import Organization, Service, User, UserRole
 from app.schemas.service import ServiceCreate, ServiceResponse
@@ -30,6 +34,8 @@ def create_service(
             status_code=404,
             detail="Organization not found",
         )
+
+    require_organization_access(current_user, organization_id)
 
     new_service = Service(
         organization_id=organization_id,
@@ -74,7 +80,7 @@ def get_service(
 ):
     service = db.get(Service, service_id)
 
-    if not service:
+    if not service or not service.active:
         raise HTTPException(
             status_code=404,
             detail="Service not found",
@@ -101,6 +107,8 @@ def deactivate_service(
             status_code=404,
             detail="Service not found",
         )
+
+    require_organization_access(current_user, service.organization_id)
 
     service.active = False
     db.commit()

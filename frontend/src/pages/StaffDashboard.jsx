@@ -1,17 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 function StaffDashboard() {
+  const { user } = useAuth();
   const [services, setServices] = useState([]);
   const [queues, setQueues] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState({});
   const [error, setError] = useState("");
 
-  async function loadDashboard() {
+  const loadDashboard = useCallback(async () => {
     try {
       const organizationsResponse = await api.get("/organizations/");
-      const serviceLists = await Promise.all(organizationsResponse.data.map(async (organization) => {
+      const visibleOrganizations = organizationsResponse.data.filter(
+        (organization) => user?.role === "admin" || organization.id === user?.organization_id
+      );
+      const serviceLists = await Promise.all(visibleOrganizations.map(async (organization) => {
         const response = await api.get(`/organizations/${organization.id}/services`);
         return response.data;
       }));
@@ -35,13 +40,13 @@ function StaffDashboard() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [user]);
 
   useEffect(() => {
     // Load remote dashboard data when this route mounts.
     // oxlint-disable-next-line react/set-state-in-effect
     void loadDashboard();
-  }, []);
+  }, [loadDashboard]);
 
   async function callNext(serviceId) {
     setBusy((prev) => ({ ...prev, [serviceId]: "calling" }));
