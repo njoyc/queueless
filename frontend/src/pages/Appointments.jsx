@@ -34,16 +34,19 @@ function CustomerAppointments() {
 
   async function loadData() {
     try {
-      setError("");
-
       const [appointmentsResponse, servicesResponse] =
         await Promise.all([
           api.get("/appointments/"),
-          api.get("/organizations/1/services"),
+          api.get("/organizations/"),
         ]);
 
       setAppointments(appointmentsResponse.data);
-      setServices(servicesResponse.data);
+      const serviceLists = await Promise.all(servicesResponse.data.map(async (organization) => {
+        const response = await api.get(`/organizations/${organization.id}/services`);
+        return response.data;
+      }));
+      setServices(serviceLists.flat());
+      setError("");
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -54,7 +57,9 @@ function CustomerAppointments() {
     }
   }
   useEffect(() => {
-  loadData();
+  // Load remote appointment data when this route mounts.
+  // oxlint-disable-next-line react/set-state-in-effect
+  void loadData();
   }, []);
 
   async function bookAppointment(event) {
@@ -298,13 +303,12 @@ function StaffAppointments() {
 
   async function loadAppointments() {
     try {
-      setError("");
-
       const response = await api.get(
       `/appointments/staff/all?_=${Date.now()}`
       );
 
       setAppointments(response.data);
+      setError("");
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -316,7 +320,9 @@ function StaffAppointments() {
   }
 
 useEffect(() => {
-  loadAppointments();
+  // Load remote appointment data when this route mounts.
+  // oxlint-disable-next-line react/set-state-in-effect
+  void loadAppointments();
 }, []);
 
 

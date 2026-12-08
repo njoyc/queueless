@@ -56,15 +56,6 @@ def require_roles(*allowed_roles: UserRole):
         current_user: User = Depends(get_current_user),
     ) -> User:
 
-        print(
-            "ROLE DEBUG:",
-            current_user.email,
-            current_user.role,
-            type(current_user.role),
-            "ALLOWED:",
-            allowed_roles,
-        )
-
         if current_user.role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -74,3 +65,13 @@ def require_roles(*allowed_roles: UserRole):
         return current_user
 
     return role_checker
+
+
+def require_organization_access(user: User, organization_id: int) -> None:
+    if user.role == UserRole.ADMIN:
+        return
+    if user.role != UserRole.STAFF or user.organization_id != organization_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have access to this organization",
+        )

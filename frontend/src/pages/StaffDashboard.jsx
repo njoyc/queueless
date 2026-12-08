@@ -1,19 +1,26 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 function StaffDashboard() {
+  const { user } = useAuth();
   const [services, setServices] = useState([]);
   const [queues, setQueues] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState({});
   const [error, setError] = useState("");
 
-  async function loadDashboard() {
+  const loadDashboard = useCallback(async () => {
     try {
-      setError("");
-
-      const servicesResponse = await api.get("/organizations/1/services");
-      const serviceList = servicesResponse.data;
+      const organizationsResponse = await api.get("/organizations/");
+      const visibleOrganizations = organizationsResponse.data.filter(
+        (organization) => user?.role === "admin" || organization.id === user?.organization_id
+      );
+      const serviceLists = await Promise.all(visibleOrganizations.map(async (organization) => {
+        const response = await api.get(`/organizations/${organization.id}/services`);
+        return response.data;
+      }));
+      const serviceList = serviceLists.flat();
 
       setServices(serviceList);
 
@@ -25,6 +32,7 @@ function StaffDashboard() {
       );
 
       setQueues(Object.fromEntries(queueResults));
+      setError("");
     } catch (err) {
       setError(
         err.response?.data?.detail || "Failed to load staff dashboard."
@@ -32,11 +40,13 @@ function StaffDashboard() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [user]);
 
   useEffect(() => {
-    loadDashboard();
-  }, []);
+    // Load remote dashboard data when this route mounts.
+    // oxlint-disable-next-line react/set-state-in-effect
+    void loadDashboard();
+  }, [loadDashboard]);
 
   async function callNext(serviceId) {
     setBusy((prev) => ({ ...prev, [serviceId]: "calling" }));

@@ -12,11 +12,16 @@ function CustomerDashboard() {
   useEffect(() => {
     async function findActiveQueue() {
       try {
-        const servicesResponse = await api.get(
-          "/organizations/1/services"
+        const organizationsResponse = await api.get("/organizations/");
+        const serviceLists = await Promise.all(
+          organizationsResponse.data.map(async (organization) => {
+            const response = await api.get(
+              `/organizations/${organization.id}/services`
+            );
+            return response.data;
+          })
         );
-
-        const services = servicesResponse.data;
+        const services = serviceLists.flat();
 
         const queueResults = await Promise.all(
           services.map(async (service) => {
@@ -43,6 +48,8 @@ function CustomerDashboard() {
         );
 
         setActiveQueue(active || null);
+      } catch {
+        setActiveQueue(null);
       } finally {
         setLoadingQueue(false);
       }

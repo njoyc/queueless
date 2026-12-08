@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class QueueJoinRequest(BaseModel):
@@ -8,6 +8,8 @@ class QueueJoinRequest(BaseModel):
 
 
 class QueueEntryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     service_id: int
     user_id: int
