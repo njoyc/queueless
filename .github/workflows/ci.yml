@@ -55,4 +55,4 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m compileall -q app alembic
       - run: alembic upgrade head
-      - run: pytest
+      - run: python -m pytest
