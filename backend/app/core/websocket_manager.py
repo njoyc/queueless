@@ -6,7 +6,7 @@ class ConnectionManager:
         self.active_connections: dict[int, list[WebSocket]] = {}
 
     async def connect(self, service_id: int, websocket: WebSocket):
-        await websocket.accept()
+        await websocket.accept(subprotocol="queueless")
 
         if service_id not in self.active_connections:
             self.active_connections[service_id] = []

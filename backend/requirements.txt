@@ -7,3 +7,6 @@ email-validator
 python-jose[cryptography]
 python-multipart
 pwdlib[argon2]
+alembic
+pytest
+httpx

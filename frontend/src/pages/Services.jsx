@@ -12,8 +12,12 @@ function Services() {
   useEffect(() => {
     async function loadServices() {
       try {
-        const response = await api.get("/organizations/1/services");
-        setServices(response.data);
+        const organizations = await api.get("/organizations/");
+        const results = await Promise.all(organizations.data.map(async (organization) => {
+          const response = await api.get(`/organizations/${organization.id}/services`);
+          return response.data;
+        }));
+        setServices(results.flat());
       } catch (err) {
         setError(
           err.response?.data?.detail || "Failed to load services."

@@ -5,13 +5,12 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem("access_token")));
 
   async function loadUser() {
     const token = localStorage.getItem("access_token");
 
     if (!token) {
-      setLoading(false);
       return;
     }
 
@@ -27,7 +26,9 @@ export function AuthProvider({ children }) {
   }
 
   useEffect(() => {
-    loadUser();
+    // Initial async auth hydration; loading starts from the persisted token state.
+    // oxlint-disable-next-line react/set-state-in-effect
+    void loadUser();
   }, []);
 
   function logout() {
@@ -42,6 +43,7 @@ export function AuthProvider({ children }) {
   );
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useAuth() {
   return useContext(AuthContext);
 }

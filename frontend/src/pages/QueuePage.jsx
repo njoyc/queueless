@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import api from "../services/api";
 
@@ -9,7 +9,7 @@ function QueuePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function loadQueue() {
+  const loadQueue = useCallback(async () => {
     try {
       const response = await api.get(`/queue/${serviceId}/status`);
       setQueue(response.data);
@@ -21,20 +21,26 @@ function QueuePage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [serviceId]);
 
   useEffect(() => {
     localStorage.setItem("active_queue_service_id", serviceId);
 
-    loadQueue();
+    // Fetch on mount and refresh from WebSocket events below.
+    // oxlint-disable-next-line react/set-state-in-effect
+    void loadQueue();
 
-    const ws = new WebSocket(
-      `ws://127.0.0.1:8000/queue/${serviceId}/ws`
-    );
+    const apiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+    const wsUrl = apiUrl.replace(/^http/, "ws");
+    const token = localStorage.getItem("access_token");
+    const protocols = token ? ["queueless", `bearer.${token}`] : ["queueless"];
+    const ws = new WebSocket(`${wsUrl}/queue/${serviceId}/ws`, protocols);
 
     ws.onmessage = () => {
-      loadQueue();
+      void loadQueue();
     };
+
+    const refreshTimer = window.setInterval(() => void loadQueue(), 12000);
 
     ws.onerror = () => {
       console.log("WebSocket connection error");
@@ -42,8 +48,9 @@ function QueuePage() {
 
     return () => {
       ws.close();
+      window.clearInterval(refreshTimer);
     };
-  }, [serviceId]);
+  }, [serviceId, loadQueue]);
 
   if (loading) {
     return (

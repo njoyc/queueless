@@ -6,12 +6,15 @@ from app.api.services import router as services_router
 from app.api.appointments import router as appointments_router
 from app.api.queue import router as queue_router
 from fastapi.middleware.cors import CORSMiddleware
+from app.core.config import settings
+from sqlalchemy import text
+from app.db.database import engine
 
-app = FastAPI(title="QueueLess API")
+app = FastAPI(title="QueueLess API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -27,3 +30,10 @@ app.include_router(queue_router)
 @app.get("/")
 def root():
     return {"message": "QueueLess API is running"}
+
+
+@app.get("/health")
+def health():
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "ok"}

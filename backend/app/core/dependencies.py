@@ -56,15 +56,6 @@ def require_roles(*allowed_roles: UserRole):
         current_user: User = Depends(get_current_user),
     ) -> User:
 
-        print(
-            "ROLE DEBUG:",
-            current_user.email,
-            current_user.role,
-            type(current_user.role),
-            "ALLOWED:",
-            allowed_roles,
-        )
-
         if current_user.role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

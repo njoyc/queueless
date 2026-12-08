@@ -7,6 +7,8 @@ from app.schemas.organization import (
     OrganizationCreate,
     OrganizationResponse,
 )
+from app.core.dependencies import require_roles
+from app.db.models import User, UserRole
 
 
 router = APIRouter(prefix="/organizations", tags=["Organizations"])
@@ -16,6 +18,7 @@ router = APIRouter(prefix="/organizations", tags=["Organizations"])
 def create_organization(
     organization: OrganizationCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ):
     new_organization = Organization(
         name=organization.name,

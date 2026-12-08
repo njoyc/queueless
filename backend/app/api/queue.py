@@ -1,13 +1,16 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from fastapi import WebSocket, WebSocketDisconnect
+from jose import JWTError, jwt
+from app.core.config import settings
+from app.core.security import ALGORITHM
 
 from app.core.websocket_manager import manager
 from app.core.dependencies import get_current_user, require_roles
-from app.db.database import get_db
+from app.db.database import get_db, SessionLocal
 from app.db.models import (
     QueueEntry,
     QueueStatus,
@@ -74,7 +77,7 @@ async def join_queue(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    service = db.get(Service, request.service_id)
+    service = db.query(Service).filter(Service.id == request.service_id).with_for_update().first()
 
     if not service or not service.active:
         raise HTTPException(
@@ -206,6 +209,10 @@ async def call_next(
         require_roles(UserRole.STAFF, UserRole.ADMIN)
     ),
 ):
+    service = db.query(Service).filter(Service.id == service_id).with_for_update().first()
+    if not service:
+        raise HTTPException(status_code=404, detail="Service not found")
+
     current_serving = (
         db.query(QueueEntry)
         .filter(
@@ -239,7 +246,7 @@ async def call_next(
         )
 
     next_entry.status = QueueStatus.SERVING
-    next_entry.called_at = datetime.utcnow()
+    next_entry.called_at = datetime.now(timezone.utc)
 
     db.commit()
     db.refresh(next_entry)
@@ -275,7 +282,7 @@ async def complete_entry(
         )
 
     entry.status = QueueStatus.COMPLETED
-    entry.completed_at = datetime.utcnow()
+    entry.completed_at = datetime.now(timezone.utc)
 
     db.commit()
     db.refresh(entry)
@@ -291,6 +298,33 @@ async def queue_websocket(
     websocket: WebSocket,
     service_id: int,
 ):
+    protocols = websocket.headers.get("sec-websocket-protocol", "").split(",")
+    token = next((item.strip()[7:] for item in protocols if item.strip().startswith("bearer.")), None)
+    if not token:
+        await websocket.close(code=1008)
+        return
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+        user_id = int(payload.get("sub", ""))
+        db_user = SessionLocal()
+        try:
+            user = db_user.get(User, user_id)
+            allowed = user is not None and (
+                user.role in (UserRole.STAFF, UserRole.ADMIN)
+                or db_user.query(QueueEntry).filter(
+                    QueueEntry.service_id == service_id,
+                    QueueEntry.user_id == user_id,
+                    QueueEntry.status.in_([QueueStatus.WAITING, QueueStatus.SERVING]),
+                ).first() is not None
+            )
+            if not allowed:
+                await websocket.close(code=1008)
+                return
+        finally:
+            db_user.close()
+    except (JWTError, ValueError, TypeError):
+        await websocket.close(code=1008)
+        return
     await manager.connect(service_id, websocket)
 
     try:

@@ -5,7 +5,6 @@ import {
   Link,
   Navigate,
   useNavigate,
-  useParams,
 } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { useState } from "react";
@@ -421,7 +420,7 @@ function AuthPage({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={8}
               />
 
               <button
@@ -480,25 +479,6 @@ function DashboardRouter() {
 
 
 
-
-function Staff() {
-  return (
-    <Placeholder
-      title="Staff Dashboard"
-      text="Queue management tools will appear here."
-    />
-  );
-}
-
-function Placeholder({ title, text }) {
-  return (
-    <section className="placeholder">
-      <p className="eyebrow">QUEUELESS</p>
-      <h1>{title}</h1>
-      <p>{text}</p>
-    </section>
-  );
-}
 
 function App() {
   return (

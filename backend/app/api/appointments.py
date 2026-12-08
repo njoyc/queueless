@@ -35,7 +35,7 @@ def create_appointment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    service = db.get(Service, appointment.service_id)
+    service = db.query(Service).filter(Service.id == appointment.service_id).with_for_update().first()
 
     if not service or not service.active:
         raise HTTPException(
@@ -177,7 +177,10 @@ def cancel_appointment(
             detail="Appointment not found",
         )
 
-    if appointment.user_id != current_user.id:
+    if appointment.user_id != current_user.id and current_user.role not in (
+        UserRole.STAFF,
+        UserRole.ADMIN,
+    ):
         raise HTTPException(
             status_code=403,
             detail="You cannot modify this appointment",

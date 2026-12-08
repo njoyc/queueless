@@ -10,10 +10,12 @@ function StaffDashboard() {
 
   async function loadDashboard() {
     try {
-      setError("");
-
-      const servicesResponse = await api.get("/organizations/1/services");
-      const serviceList = servicesResponse.data;
+      const organizationsResponse = await api.get("/organizations/");
+      const serviceLists = await Promise.all(organizationsResponse.data.map(async (organization) => {
+        const response = await api.get(`/organizations/${organization.id}/services`);
+        return response.data;
+      }));
+      const serviceList = serviceLists.flat();
 
       setServices(serviceList);
 
@@ -25,6 +27,7 @@ function StaffDashboard() {
       );
 
       setQueues(Object.fromEntries(queueResults));
+      setError("");
     } catch (err) {
       setError(
         err.response?.data?.detail || "Failed to load staff dashboard."
@@ -35,7 +38,9 @@ function StaffDashboard() {
   }
 
   useEffect(() => {
-    loadDashboard();
+    // Load remote dashboard data when this route mounts.
+    // oxlint-disable-next-line react/set-state-in-effect
+    void loadDashboard();
   }, []);
 
   async function callNext(serviceId) {
